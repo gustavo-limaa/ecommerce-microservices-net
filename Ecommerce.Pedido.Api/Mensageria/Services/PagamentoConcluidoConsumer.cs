@@ -31,12 +31,7 @@ public class PagamentoConcluidoConsumer(
         using var connection = await factory.CreateConnectionAsync(stoppingToken);
         using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-        await channel.QueueDeclareAsync(
-            queue: QueueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            cancellationToken: stoppingToken);
+        await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, QueueName, stoppingToken);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
 
