@@ -73,10 +73,19 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
                 services.Remove(eventProcessorDescriptor);
             }
 
+            var pagamentoConcluidoConsumerDescriptor = services.SingleOrDefault(
+                d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) &&
+                     d.ImplementationType == typeof(PagamentoConcluidoConsumer));
+
+            if (pagamentoConcluidoConsumerDescriptor != null)
+            {
+                services.Remove(pagamentoConcluidoConsumerDescriptor);
+            }
+
             var eventProcessorMock = new Mock<IEventProcessor>();
             services.AddSingleton(eventProcessorMock.Object);
             services.AddSingleton(eventProcessorMock);
-
+            ;
             services.AddScoped<IProdutoSincronizadoRepository, ProdutoSincronizadoRepository>();
         });
     }

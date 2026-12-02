@@ -1,4 +1,5 @@
-﻿using Ecommerce.Pedido.Api.Infrastructure.Data;
+﻿using Ecommerce.Pedido.Api.Domain.GlobalErros.Exceptions;
+using Ecommerce.Pedido.Api.Infrastructure.Data;
 using Ecommerce.Pedido.Api.Mensageria.Configuration;
 using Ecommerce.Pedido.Api.Mensageria.Events;
 using Microsoft.EntityFrameworkCore;
@@ -54,10 +55,20 @@ public class PagamentoConcluidoConsumer(
 
                     if (pedido != null)
                     {
-                        pedido.AlterarStatus(evento.Status);
-                        await dbContext.SaveChangesAsync(stoppingToken);
-
-                        logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
+                        if (pedido.Status == StatusPedido.Processando)
+                        {
+                            pedido.AlterarStatus(evento.Status);
+                            await dbContext.SaveChangesAsync(stoppingToken);
+                            logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
+                        }
+                        else if (pedido.Status == evento.Status)
+                        {
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} estava com o status {StatusAtual}. Nenhuma alteração foi feita.", evento.PedidoId, pedido.Status);
+                        }
+                        else
+                        {
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} não está no status 'Processando'. Status atual: {StatusAtual}", evento.PedidoId, pedido.Status);
+                        }
                     }
                     else
                     {
@@ -67,10 +78,20 @@ public class PagamentoConcluidoConsumer(
 
                 await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
             }
+            catch (JsonException ex)
+            {
+                logger.LogError(ex, "❌ Erro ao processar a mensagem de pagamento concluído.");
+                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+            }
+            catch (DomainException ex)
+            {
+                logger.LogError(ex, "❌ Erro de domínio ao processar a mensagem de pagamento concluído.");
+                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+            }
             catch (Exception ex)
             {
-                logger.LogError(ex, "❌ Erro ao atualizar status do pedido após pagamento.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+                logger.LogError(ex, "❌ Erro inesperado ao processar a mensagem de pagamento concluído.");
+                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: true, cancellationToken: stoppingToken);
             }
         };
 
