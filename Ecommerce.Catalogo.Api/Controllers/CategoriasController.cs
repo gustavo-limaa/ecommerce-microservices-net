@@ -1,7 +1,9 @@
 ﻿using Ecommerce.Catalogo.Api.Application.DTOs;
 using Ecommerce.Catalogo.Api.Application.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using System.Runtime.InteropServices;
 
 namespace Ecommerce.Catalogo.Api.Controllers;
 
@@ -38,6 +40,7 @@ public class CategoriasController : ControllerBase
         return Ok(categoria);
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] CriarCategoriaDTO dto)
     {

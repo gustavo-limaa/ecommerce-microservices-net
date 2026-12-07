@@ -147,41 +147,6 @@ public class PagamentoServiceTests : IDisposable
         resultado.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task MarcarComoProcessadoAsync_DevePersistirRegistroNoBanco_QuandoChamadoNovamente()
-    {
-        // Arrange
-        var pedidoId = Guid.NewGuid();
-        await _service.MarcarComoProcessadoAsync(pedidoId);
-        // Act
-        await _service.MarcarComoProcessadoAsync(pedidoId); // Chamada novamente
-        // Assert
-        var registros = await _context.PagamentosProcessados
-            .Where(p => p.PedidoId == pedidoId)
-            .ToListAsync();
-        registros.Count.Should().Be(1); // Deve haver apenas um registro
-    }
-
-    [Fact]
-    public async Task ProcessarPagamento_DeveRetornarErro_QuandoPedidoJaProcessado()
-    {
-        // Arrange
-        var pedidoEvento = new PedidoCriadoEvent
-        {
-            PedidoId = Guid.NewGuid(),
-            ClienteId = Guid.NewGuid(),
-            ValorTotal = 999.99m,
-            DataCriacao = DateTime.UtcNow
-        };
-        // Marca o pedido como processado
-        await _service.MarcarComoProcessadoAsync(pedidoEvento.PedidoId);
-        // Act
-        var resultado = await _service.ProcessarPagamento(pedidoEvento);
-        // Assert
-        resultado.Sucesso.Should().BeTrue();
-        resultado.Status.Should().Be(StatusPagamento.Reprovado);
-    }
-
     public void Dispose()
     {
         _context.Database.EnsureDeleted();

@@ -3,6 +3,7 @@ using Ecommerce.Catalogo.Api.Infra.Data;
 using Ecommerce.Catalogo.Api.Mensageria.Services;
 using Ecommerce.Pedido.Api.Infrastructure.Data;
 using Ecommerce.Pedido.Api.Mensageria.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -27,11 +28,22 @@ public class CatalogoWebApplicationFactory : WebApplicationFactory<ICatalogoAsse
     {
         builder.UseEnvironment("Testing");
 
-        // Injeta a string de conexão no builder antes do Program.cs ser avaliado
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
+        builder.UseSetting("JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:Issuer", "Ecommerce.Auth.Api");
+        builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
+        builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
 
         builder.ConfigureServices(services =>
         {
+            services.AddAuthentication(options =>
+            {
+                options.DefaultAuthenticateScheme = "TestScheme";
+                options.DefaultChallengeScheme = "TestScheme";
+            })
+            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("TestScheme", _ => { });
+
             // 1. Remove o registro original do DbContextOptions do Catálogo (CatalogoDbContext)
             var dbContextDescriptor = services.SingleOrDefault(
                 d => d.ServiceType == typeof(DbContextOptions<CatalogoDbContext>));

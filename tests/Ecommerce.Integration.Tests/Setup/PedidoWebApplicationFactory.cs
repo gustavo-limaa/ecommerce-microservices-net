@@ -27,6 +27,11 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
+        builder.UseSetting("JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:Issuer", "Ecommerce.Auth.Api");
+        builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
+        builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
 
         builder.ConfigureServices(services =>
         {
@@ -36,8 +41,7 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
                 options.DefaultAuthenticateScheme = "TestScheme";
                 options.DefaultChallengeScheme = "TestScheme";
             })
-            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("TestScheme", _ => { })
-            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Bearer", _ => { });
+            .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("TestScheme", _ => { });
 
             // Garante registro do controller de pedidos
             services.AddControllers()

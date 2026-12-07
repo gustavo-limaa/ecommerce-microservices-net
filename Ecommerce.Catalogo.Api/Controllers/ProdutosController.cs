@@ -1,5 +1,6 @@
 ﻿using Ecommerce.Catalogo.Api.Application.DTOs;
 using Ecommerce.Catalogo.Api.Application.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -25,6 +26,7 @@ public class ProdutosController : ControllerBase
         return Ok(produto);
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] CriarProdutoDTO dto)
     {
@@ -32,6 +34,7 @@ public class ProdutosController : ControllerBase
         return CreatedAtAction(nameof(ObterPorId), new { id = produto.Id }, produto);
     }
 
+    [Authorize(Policy = "AdminOnly")]
     [HttpPatch("{id:guid}/estoque")]
     public async Task<IActionResult> AtualizarEstoque(Guid id, [FromBody] AtualizarEstoqueDTO dto)
     {
