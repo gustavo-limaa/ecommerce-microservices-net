@@ -39,6 +39,7 @@ public sealed class PedidoPerformanceTests : PerformanceTestBase
     [Fact]
     public async Task MedirGet_ProdutosSincronizados()
     {
+        await GarantirUsuarioAdminAsync();
         var resultado = await MedirGetAsync(Client, "/api/produtossincronizados", iteracoes: 3);
         EscreverResultado(resultado);
         resultado.MediaRepeticoesMs.Should().BeGreaterThanOrEqualTo(0);

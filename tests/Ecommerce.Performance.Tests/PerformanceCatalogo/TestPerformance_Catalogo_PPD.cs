@@ -12,6 +12,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -78,6 +79,7 @@ public class TestPerformance_Catalogo_PPD : PerformanceTestBase
     [Fact]
     public async Task POST_Catalogo_categorias_DeveResponderDentroDoLimite()
     {
+        await GarantirUsuarioAdminAsync();
         var categoriaDto = DataFactory.CategoriaFaker.Generate();
         var content = JsonContent.Create(categoriaDto);
         Guid? idCriado = null;
