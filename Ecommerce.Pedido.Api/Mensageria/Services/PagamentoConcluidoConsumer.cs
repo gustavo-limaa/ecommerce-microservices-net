@@ -29,81 +29,84 @@ public class PagamentoConcluidoConsumer(
             Password = _settings.Password
         };
 
-        using var connection = await factory.CreateConnectionAsync(stoppingToken);
-        using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
-
-        await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, QueueName, stoppingToken);
-
-        var consumer = new AsyncEventingBasicConsumer(channel);
-
-        consumer.ReceivedAsync += async (model, ea) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
-            try
+            using var connection = await factory.CreateConnectionAsync(stoppingToken);
+            using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+
+            await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, QueueName, stoppingToken);
+
+            var consumer = new AsyncEventingBasicConsumer(channel);
+
+            consumer.ReceivedAsync += async (model, ea) =>
             {
-                var body = ea.Body.ToArray();
-                var message = Encoding.UTF8.GetString(body);
-                var evento = JsonSerializer.Deserialize<PagamentoConcluidoEvent>(message);
-
-                if (evento != null)
+                try
                 {
-                    logger.LogInformation("📩 Resposta de pagamento recebida para o Pedido ID: {PedidoId}", evento.PedidoId);
+                    var body = ea.Body.ToArray();
+                    var message = Encoding.UTF8.GetString(body);
+                    var evento = JsonSerializer.Deserialize<PagamentoConcluidoEvent>(message);
 
-                    using var scope = serviceProvider.CreateScope();
-                    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-                    var pedido = await dbContext.Pedidos.FirstOrDefaultAsync(p => p.Id == evento.PedidoId, stoppingToken);
-
-                    if (pedido != null)
+                    if (evento != null)
                     {
-                        if (pedido.Status == StatusPedido.Processando)
+                        logger.LogInformation("📩 Resposta de pagamento recebida para o Pedido ID: {PedidoId}", evento.PedidoId);
+
+                        using var scope = serviceProvider.CreateScope();
+                        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                        var pedido = await dbContext.Pedidos.FirstOrDefaultAsync(p => p.Id == evento.PedidoId, stoppingToken);
+
+                        if (pedido != null)
                         {
-                            pedido.AlterarStatus(evento.Status);
-                            await dbContext.SaveChangesAsync(stoppingToken);
-                            logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
-                        }
-                        else if (pedido.Status == evento.Status)
-                        {
-                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} estava com o status {StatusAtual}. Nenhuma alteração foi feita.", evento.PedidoId, pedido.Status);
+                            if (pedido.Status == StatusPedido.Processando)
+                            {
+                                pedido.AlterarStatus(evento.Status);
+                                await dbContext.SaveChangesAsync(stoppingToken);
+                                logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
+                            }
+                            else if (pedido.Status == evento.Status)
+                            {
+                                logger.LogWarning("⚠️ Pedido ID: {PedidoId} estava com o status {StatusAtual}. Nenhuma alteração foi feita.", evento.PedidoId, pedido.Status);
+                            }
+                            else
+                            {
+                                logger.LogWarning("⚠️ Pedido ID: {PedidoId} não está no status 'Processando'. Status atual: {StatusAtual}", evento.PedidoId, pedido.Status);
+                            }
                         }
                         else
                         {
-                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} não está no status 'Processando'. Status atual: {StatusAtual}", evento.PedidoId, pedido.Status);
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} não foi localizado no banco de dados.", evento.PedidoId);
                         }
                     }
-                    else
-                    {
-                        logger.LogWarning("⚠️ Pedido ID: {PedidoId} não foi localizado no banco de dados.", evento.PedidoId);
-                    }
+
+                    await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
                 }
+                catch (JsonException ex)
+                {
+                    logger.LogError(ex, "❌ Erro ao processar a mensagem de pagamento concluído.");
+                    await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+                }
+                catch (DomainException ex)
+                {
+                    logger.LogError(ex, "❌ Erro de domínio ao processar a mensagem de pagamento concluído.");
+                    await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "❌ Erro inesperado ao processar a mensagem de pagamento concluído.");
+                    await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: true, cancellationToken: stoppingToken);
+                }
+            };
 
-                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
-            }
-            catch (JsonException ex)
-            {
-                logger.LogError(ex, "❌ Erro ao processar a mensagem de pagamento concluído.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
-            }
-            catch (DomainException ex)
-            {
-                logger.LogError(ex, "❌ Erro de domínio ao processar a mensagem de pagamento concluído.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "❌ Erro inesperado ao processar a mensagem de pagamento concluído.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: true, cancellationToken: stoppingToken);
-            }
-        };
+            await channel.BasicConsumeAsync(
+                queue: QueueName,
+                autoAck: false,
+                consumer: consumer,
+                cancellationToken: stoppingToken);
 
-        await channel.BasicConsumeAsync(
-            queue: QueueName,
-            autoAck: false,
-            consumer: consumer,
-            cancellationToken: stoppingToken);
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            await Task.Delay(1000, stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(1000, stoppingToken);
+            }
         }
     }
 }
