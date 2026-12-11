@@ -1,5 +1,4 @@
-﻿using Ecommerce.Performance.Tests.PerformanceAuth;
-using FluentAssertions;
+﻿using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using MySqlConnector;
 using System.Diagnostics;
@@ -7,194 +6,109 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Xunit;
 using Xunit.Abstractions;
 
-public abstract class PerformanceTestBase : IDisposable
+namespace Ecommerce.Performance.Tests.PerformancePedido;
+
+public abstract class PerformanceTestBase : IAsyncLifetime
 {
     protected readonly HttpClient Client;
-    private readonly IConfiguration _configuration;
     protected readonly ITestOutputHelper Output;
+    protected readonly IConfiguration Configuration;
 
-    protected PerformanceTestBase(Uri gatewayBaseUri, ITestOutputHelper output)
+    private string? _emailUsuarioTeste;
+
+    protected PerformanceTestBase(Uri baseAddress, ITestOutputHelper output)
     {
         Output = output;
-        Client = new HttpClient
+        Client = new HttpClient { BaseAddress = baseAddress };
+        Configuration = new ConfigurationBuilder()
+            .AddUserSecrets<PedidoPerformanceTests>(optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+    }
+
+    public virtual async Task InitializeAsync()
+    {
+        var senhaAdmin = Configuration["PERF_TEST_PASSWORD"]
+            ?? throw new InvalidOperationException("Senha de teste não configurada no User Secrets.");
+
+        _emailUsuarioTeste = $"perf.admin.{Guid.NewGuid():N}@ecommerce.local";
+
+        var registroDto = new
         {
-            BaseAddress = gatewayBaseUri
+            Nome = "Perf Admin",
+            Email = _emailUsuarioTeste,
+            Senha = senhaAdmin
         };
 
-        _configuration = new ConfigurationBuilder()
-           .AddUserSecrets<PerformancePost_AUTH>(optional: true)
-           .AddEnvironmentVariables()
-           .Build();
-    }
-
-    protected async Task MedirEndpointGetAsync(
-        string rota,
-        int iteracoes = 15,
-        double limiteMaximoMediaMs = 500,
-        HttpStatusCode statusEsperado = HttpStatusCode.OK)
-    {
-        var warmup = await Client.GetAsync(rota);
-        warmup.StatusCode.Should().Be(statusEsperado);
-
-        var temposMs = new List<long>(iteracoes);
-
-        for (var i = 0; i < iteracoes; i++)
+        using var respRegistro = await Client.PostAsJsonAsync("/api/auth/registrar", registroDto);
+        if (respRegistro.StatusCode != HttpStatusCode.Created &&
+            respRegistro.StatusCode != HttpStatusCode.Conflict &&
+            respRegistro.StatusCode != HttpStatusCode.BadRequest)
         {
-            var sw = Stopwatch.StartNew();
-            var response = await Client.GetAsync(rota);
-            sw.Stop();
-
-            response.StatusCode.Should().Be(statusEsperado);
-            temposMs.Add(sw.ElapsedMilliseconds);
+            respRegistro.EnsureSuccessStatusCode();
         }
 
-        var minimo = temposMs.Min();
-        var media = temposMs.Average();
-        var maximo = temposMs.Max();
+        await PromoverParaAdminAsync(_emailUsuarioTeste);
 
-        Output.WriteLine($"[{GetType().Name}] {rota} -> Min: {minimo} ms | Média: {media:F2} ms | Máx: {maximo} ms");
-
-        media.Should().BeLessThan(limiteMaximoMediaMs);
-    }
-
-    public virtual void Dispose()
-    {
-        Client.Dispose();
-    }
-
-    public record ResultadoMedicao(
-    string Rota,
-    double PrimeiraChamadaMs,
-    double MediaRepeticoesMs,
-    double MinRepeticoesMs,
-    double MaxRepeticoesMs);
-
-    public static async Task<ResultadoMedicao> MedirGetAsync(
-        HttpClient client,
-        string rota,
-        int iteracoes)
-    {
-        var swPrimeira = Stopwatch.StartNew();
-        var primeira = await client.GetAsync(rota);
-        swPrimeira.Stop();
-        primeira.EnsureSuccessStatusCode();
-
-        var repeticoes = new List<double>(iteracoes);
-
-        for (var i = 0; i < iteracoes; i++)
+        var loginDto = new
         {
-            var sw = Stopwatch.StartNew();
-            var resposta = await client.GetAsync(rota);
-            sw.Stop();
-            resposta.EnsureSuccessStatusCode();
-
-            repeticoes.Add(sw.Elapsed.TotalMilliseconds);
-        }
-
-        return new ResultadoMedicao(
-            rota,
-            swPrimeira.Elapsed.TotalMilliseconds,
-            repeticoes.Average(),
-            repeticoes.Min(),
-            repeticoes.Max());
-    }
-
-    public record ResultadoEscritaMs(
-    string MetodoHttp,
-    string Rota,
-    double DuracaoMs,
-    HttpResponseMessage Resposta);
-
-    protected static async Task<ResultadoEscritaMs> MedirChamadaEscritaAsync(
-        HttpClient client,
-        HttpMethod metodo,
-        string rota,
-        HttpContent? content = null)
-    {
-        using var request = new HttpRequestMessage(metodo, rota)
-        {
-            Content = content
+            Email = _emailUsuarioTeste,
+            Senha = senhaAdmin
         };
 
-        var sw = Stopwatch.StartNew();
-        var response = await client.SendAsync(request);
-        sw.Stop();
+        using var respLogin = await Client.PostAsJsonAsync("/api/auth/login", loginDto);
+        respLogin.EnsureSuccessStatusCode();
 
-        return new ResultadoEscritaMs(
-            metodo.Method,
-            rota,
-            sw.Elapsed.TotalMilliseconds,
-            response);
+        var jsonLogin = await respLogin.Content.ReadAsStringAsync();
+        var token = ExtrairTokenDoJson(jsonLogin)
+            ?? throw new InvalidOperationException("Token não encontrado na resposta de /api/auth/login.");
+
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    protected async Task AutenticarClienteAsync()
+    public virtual async Task DisposeAsync()
     {
-        var email = _configuration["PERF_TEST_EMAIL"];
-        var senha = _configuration["PERF_TEST_PASSWORD"]; ; // use a senha esperada pela sua validação de senha
-
-        var loginDto = new { Email = email, Senha = senha };
-        var loginResponse = await Client.PostAsJsonAsync("/api/auth/login", loginDto);
-
-        if (!loginResponse.IsSuccessStatusCode)
+        try
         {
-            var registroDto = new
-            {
-                Nome = "Zander Gustavo",
-                Email = email,
-                Senha = senha
-            };
-
-            var registroResponse = await Client.PostAsJsonAsync("/api/auth/registrar", registroDto);
-            registroResponse.EnsureSuccessStatusCode();
-
-            // Se o registro cria como 'Cliente', garanta o perfil 'Admin' antes do login final
-            await PromoverUsuarioParaAdminAsync(email);
-
-            loginResponse = await Client.PostAsJsonAsync("/api/auth/login", loginDto);
+            await RemoverUsuarioTesteAsync();
         }
-
-        loginResponse.EnsureSuccessStatusCode();
-
-        var body = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        var token = body.TryGetProperty("token", out var t) ? t.GetString()
-                  : body.TryGetProperty("accessToken", out var at) ? at.GetString()
-                  : null;
-
-        token.Should().NotBeNullOrWhiteSpace();
-
-        Client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
+        finally
+        {
+            Client.Dispose();
+        }
     }
 
-    public async Task PromoverUsuarioParaAdminAsync(string? email)
+    private async Task RemoverUsuarioTesteAsync()
     {
-        if (string.IsNullOrWhiteSpace(email))
-            throw new ArgumentException("E-mail do usuário de teste não configurado.", nameof(email));
+        if (string.IsNullOrWhiteSpace(_emailUsuarioTeste))
+            return;
 
-        var connectionString = _configuration["AuthConnection"]
-            ?? throw new InvalidOperationException("AuthConnection não configurada.");
+        var connectionString = Configuration["ConnectionStrings:AuthConnection"];
+        if (string.IsNullOrWhiteSpace(connectionString))
+            return;
 
-        await using var connection = new MySqlConnector.MySqlConnection(connectionString);
-        await connection.OpenAsync();
+        try
+        {
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync();
 
-        const string sql = """
-        UPDATE Usuarios
-        SET Perfil = 'Admin'
-        WHERE Email = @Email;
-        """;
-
-        await using var cmd = new MySqlConnector.MySqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@Email", email);
-
-        var afetadas = await cmd.ExecuteNonQueryAsync();
-        afetadas.Should().BeGreaterThan(0, "o usuário recém-registrado deve existir na tabela Usuarios antes de ser promovido");
+            const string sql = "DELETE FROM Usuarios WHERE Email = @Email;";
+            await using var command = new MySqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@Email", _emailUsuarioTeste);
+            await command.ExecuteNonQueryAsync();
+        }
+        catch (MySqlException)
+        {
+            // Evita falhar no teardown se o banco já foi encerrado ou o registro já não existe.
+        }
     }
 
-    public async Task PromoverParaAdminAsync(string email)
+    protected async Task PromoverParaAdminAsync(string email)
     {
-        var connectionString = _configuration["ConnectionStrings:AuthConnection"]
+        var connectionString = Configuration["ConnectionStrings:AuthConnection"]
             ?? throw new InvalidOperationException("ConnectionStrings:AuthConnection não configurada.");
 
         await using var connection = new MySqlConnection(connectionString);
@@ -207,5 +121,81 @@ public abstract class PerformanceTestBase : IDisposable
         var afetadas = await command.ExecuteNonQueryAsync();
         if (afetadas == 0)
             throw new InvalidOperationException($"Usuário {email} não encontrado para promover a Admin.");
+    }
+
+    private static string? ExtrairTokenDoJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        foreach (var propName in new[] { "token", "Token", "accessToken", "AccessToken" })
+        {
+            if (root.TryGetProperty(propName, out var prop) && prop.ValueKind == JsonValueKind.String)
+                return prop.GetString();
+        }
+
+        return null;
+    }
+
+    protected async Task<string> MedirRotaComoTextoAsync(string rota, HttpMethod? metodo = null)
+    {
+        var httpMethod = metodo ?? HttpMethod.Get;
+        using var request = new HttpRequestMessage(httpMethod, rota);
+
+        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+        using var response = await Client.SendAsync(request);
+        cronometro.Stop();
+
+        response.EnsureSuccessStatusCode();
+
+        return $"{httpMethod.Method} {rota} -> {(int)response.StatusCode} ({cronometro.ElapsedMilliseconds} ms)";
+    }
+
+    protected async Task<string> MedirGetComoTextoAsync(string rota, int iteracoes = 3)
+    {
+        var tempos = new List<long>(iteracoes);
+
+        for (var i = 0; i < iteracoes; i++)
+        {
+            var cronometro = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await Client.GetAsync(rota);
+            cronometro.Stop();
+
+            response.EnsureSuccessStatusCode();
+            tempos.Add(cronometro.ElapsedMilliseconds);
+        }
+
+        var media = tempos.Average();
+        return $"GET {rota} ({iteracoes}x) -> tempos: [{string.Join(", ", tempos)}] ms | média: {media:F2} ms";
+    }
+
+    protected sealed record ResultadoEscrita(
+    string MetodoHttp,
+    string Rota,
+    double DuracaoMs,
+    HttpResponseMessage Resposta);
+
+    protected async Task<ResultadoEscrita> MedirChamadaEscritaAsync(
+        HttpMethod metodoHttp,
+        string rota,
+        HttpContent conteudo)
+    {
+        using var request = new HttpRequestMessage(metodoHttp, rota)
+        {
+            Content = conteudo
+        };
+
+        var cronometro = Stopwatch.StartNew();
+        var resposta = await Client.SendAsync(request);
+        cronometro.Stop();
+
+        return new ResultadoEscrita(
+            MetodoHttp: metodoHttp.Method,
+            Rota: rota,
+            DuracaoMs: cronometro.Elapsed.TotalMilliseconds,
+            Resposta: resposta);
     }
 }

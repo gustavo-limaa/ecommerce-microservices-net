@@ -5,7 +5,7 @@ on:
     branches: [ "main", "feature/*", "Test/*" ]
   pull_request:
     branches: [ "main" ]
-
+  workflow_dispatch:
 jobs:
   # -------------------------------------------------------------
   # JOB 1: Compilação do Ecossistema
@@ -89,3 +89,27 @@ jobs:
           RabbitMqSettings__Port: 5672
           RabbitMqSettings__Username: guest
           RabbitMqSettings__Password: guest
+  # -------------------------------------------------------------
+  # JOB 3: Testes de Performance (Ambiente Isolado via Script)
+  # -------------------------------------------------------------
+  
+  performance:
+    name: Run Performance Tests
+    needs: test
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do Código
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Executar Script de Performance Isolada
+        shell: pwsh
+        run: ./test-db.ps1
+        env:
+          JwtSettings__Secret: ${{ secrets.JWT_SECRET }}

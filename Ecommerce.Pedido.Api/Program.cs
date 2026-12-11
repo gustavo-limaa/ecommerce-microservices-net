@@ -1,8 +1,9 @@
 using Ecommerce.Pedido.Api;
+using Ecommerce.Pedido.Api.Domain.Entity;
 using Ecommerce.Pedido.Api.Domain.GlobalErros;
 using Ecommerce.Pedido.Api.Domain.GlobalErros.Middleware;
+using Ecommerce.Pedido.Api.Domain.Interface;
 using Ecommerce.Pedido.Api.Infrastructure.Data;
-using Ecommerce.Pedido.Api.Mensageria;
 using Ecommerce.Pedido.Api.Mensageria.Services;
 using FluentValidation;
 using FluentValidation.AspNetCore;
@@ -10,6 +11,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
 
 var builder = WebApplication.CreateBuilder(args);
 // configuração  do jwt
