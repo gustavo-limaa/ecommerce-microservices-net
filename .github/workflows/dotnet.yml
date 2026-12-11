@@ -92,29 +92,18 @@ jobs:
   # -------------------------------------------------------------
   # JOB 3: Testes de Performance (Ambiente Isolado via Script)
   # -------------------------------------------------------------
-  
   performance:
-    name: Run Performance Tests
-    needs: test
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    name: Performance Tests
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout do Código
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Executar Script de Performance Isolada
         shell: pwsh
         run: ./test-db.ps1
         env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
-          ConnectionStrings__DefaultConnection: "Server=localhost;Port=3306;Database=EcommerceDb;Uid=root;Pwd=${{ secrets.MYSQL_ROOT_PASSWORD }};"
-          RabbitMqSettings__Host: localhost
-          RabbitMqSettings__Port: 5672
-          RabbitMqSettings__Username: guest
-          RabbitMqSettings__Password: guest
+          JWT__Issuer: "EcommerceAuth"
+          JWT__Audience: "EcommerceClients"
+          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASSWORD }}
+          RABBITMQ_USER: guest
+          RABBITMQ_PASS: guest
