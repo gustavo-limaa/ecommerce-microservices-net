@@ -14,7 +14,7 @@ function Start-TestDb {
     docker compose @composeFiles up -d mysql
 
     Write-Host "Aguardando mysql ficar healthy..." -ForegroundColor Cyan
-    for ($i = 0; $i -lt 30; $i++) {
+    for ($i = 0; $i -lt 90; $i++) {
         $containerId = docker compose @composeFiles ps -q mysql
         if ($containerId) {
             $health = docker inspect --format "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" $containerId
@@ -23,7 +23,7 @@ function Start-TestDb {
                 return
             }
         }
-        Start-Sleep -Seconds 2
+        Start-Sleep -Seconds 10
     }
 
     throw "Timeout aguardando o serviço mysql ficar pronto."
