@@ -113,3 +113,8 @@ jobs:
         run: ./test-db.ps1
         env:
           JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
+          ConnectionStrings__DefaultConnection: "Server=localhost;Port=3306;Database=EcommerceDb;Uid=root;Pwd=${{ secrets.MYSQL_ROOT_PASSWORD }};"
+          RabbitMqSettings__Host: localhost
+          RabbitMqSettings__Port: 5672
+          RabbitMqSettings__Username: guest
+          RabbitMqSettings__Password: guest
