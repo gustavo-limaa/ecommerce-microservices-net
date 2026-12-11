@@ -1,4 +1,5 @@
-﻿using EcommerceDataTest;
+﻿using Ecommerce.Performance.Tests.PerformancePedido;
+using EcommerceDataTest;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -15,23 +16,18 @@ using Xunit.Abstractions;
 
 namespace Ecommerce.Performance.Tests.PerformanceAuth;
 
-public class PerformancePost_AUTH : PerformanceTestBase
+public sealed class PerformancePost_AUTH : PerformanceTestBase
 {
-    private readonly IConfiguration _configuration;
-
-    public PerformancePost_AUTH(ITestOutputHelper output) : base(new Uri("http://localhost:5000"), output)
+    public PerformancePost_AUTH(ITestOutputHelper output)
+        : base(new Uri("http://localhost:5000"), output)
     {
-        _configuration = new ConfigurationBuilder()
-               .AddUserSecrets<PerformancePost_AUTH>(optional: true)
-               .AddEnvironmentVariables()
-               .Build();
     }
 
     [Fact]
     public async Task Post_Login_Usuario_admin()
     {
-        await GarantirUsuarioAdminAsync();
-        Output.WriteLine("Usuário admin garantido para o teste de login.");
+        Output.WriteLine("Usuário admin inicializado e autenticado pela PerformanceTestBase.");
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -42,8 +38,7 @@ public class PerformancePost_AUTH : PerformanceTestBase
 
         try
         {
-            // 1. Medição pura (só a chamada POST)
-            var resultado = await MedirChamadaEscritaAsync(Client, HttpMethod.Post, "/api/auth/registrar", content);
+            var resultado = await MedirChamadaEscritaAsync(HttpMethod.Post, "/api/auth/registrar", content);
             using var resposta = resultado.Resposta;
 
             Output.WriteLine($"[{resultado.MetodoHttp}] {resultado.Rota} -> {resultado.DuracaoMs:F2} ms | Status: {(int)resposta.StatusCode}");
@@ -53,16 +48,15 @@ public class PerformancePost_AUTH : PerformanceTestBase
         }
         finally
         {
-            // 2. Limpeza fora do Stopwatch (ex.: remover o usuário criado pelo e-mail gerado)
             await LimparUsuarioPorEmailAsync(registerDto.Email);
         }
     }
 
     private async Task LimparUsuarioPorEmailAsync(string email)
     {
-        var connectionString = _configuration["ConnectionStrings:AuthConnection"];
+        var connectionString = Configuration["ConnectionStrings:AuthConnection"];
         if (string.IsNullOrWhiteSpace(connectionString))
-            return; // ou lança exceção se quiser exigir limpeza obrigatória
+            return;
 
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
@@ -72,39 +66,5 @@ public class PerformancePost_AUTH : PerformanceTestBase
         command.Parameters.AddWithValue("@Email", email);
 
         await command.ExecuteNonQueryAsync();
-    }
-
-    private async Task GarantirUsuarioAdminAsync()
-    {
-        var senhaAdmin = _configuration["PERF_TEST_PASSWORD"]
-            ?? throw new InvalidOperationException("Senha de teste não configurada no User Secrets.");
-
-        var emailAdmin = _configuration["PERF_TEST_EMAIL"] ?? "perf.admin@ecommerce.local";
-
-        var registroDto = new
-        {
-            Nome = "Perf Admin",
-            Email = emailAdmin,
-            Senha = senhaAdmin
-        };
-
-        using var respRegistro = await Client.PostAsJsonAsync("/api/auth/registrar", registroDto);
-        if (respRegistro.StatusCode != HttpStatusCode.Created &&
-            respRegistro.StatusCode != HttpStatusCode.Conflict &&
-            respRegistro.StatusCode != HttpStatusCode.BadRequest)
-        {
-            respRegistro.EnsureSuccessStatusCode();
-        }
-
-        var loginDto = new
-        {
-            Email = emailAdmin,
-            Senha = senhaAdmin
-        };
-
-        using var respLogin = await Client.PostAsJsonAsync("/api/auth/login", loginDto);
-        respLogin.EnsureSuccessStatusCode();
-
-        await PromoverParaAdminAsync(emailAdmin);
     }
 }
