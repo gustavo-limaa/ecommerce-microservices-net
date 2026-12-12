@@ -3,7 +3,6 @@
     public enum PerfilUsuario
     {
         Admin = 1,
-        Cliente = 2,
-        Vendor = 3
+        Cliente = 2
     }
 }

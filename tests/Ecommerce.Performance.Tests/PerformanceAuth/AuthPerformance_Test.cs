@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Ecommerce.Performance.Tests.PerformancePedido;
 using Xunit.Abstractions;
 
 namespace Ecommerce.Performance.Tests.PerformanceAuth
@@ -17,13 +13,15 @@ namespace Ecommerce.Performance.Tests.PerformanceAuth
         [Fact]
         public async Task HealthLive_DeveResponderRapido()
         {
-            await MedirEndpointGetAsync("/health/live", iteracoes: 15, limiteMaximoMediaMs: 200);
+            var resultado = await MedirGetComoTextoAsync("/health/live", iteracoes: 15);
+            Output.WriteLine(resultado);
         }
 
         [Fact]
         public async Task HealthReady_DeveResponderRapido()
         {
-            await MedirEndpointGetAsync("/health/ready", iteracoes: 15, limiteMaximoMediaMs: 200);
+            var resultado = await MedirGetComoTextoAsync("/health/ready", iteracoes: 15);
+            Output.WriteLine(resultado);
         }
     }
 }

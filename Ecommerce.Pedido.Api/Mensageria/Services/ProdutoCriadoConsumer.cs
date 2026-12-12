@@ -1,6 +1,9 @@
 ﻿using Ecommerce.Pedido.Api.Domain.Entity;
+using Ecommerce.Pedido.Api.Domain.GlobalErros.Exceptions;
 using Ecommerce.Pedido.Api.Domain.Interface;
+using Ecommerce.Pedido.Api.Infrastructure.Data;
 using Ecommerce.Pedido.Api.Mensageria.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -40,63 +43,148 @@ public class ProdutoCriadoConsumer : BackgroundService
                 Password = _settings.Password
             };
 
-            var connection = await factory.CreateConnectionAsync(stoppingToken);
-            var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
-
             const string queueName = "produto-criado-queue";
 
-            await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, queueName, stoppingToken);
-
-            var consumer = new AsyncEventingBasicConsumer(channel);
-
-            consumer.ReceivedAsync += async (model, ea) =>
+            while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    var body = ea.Body.ToArray();
-                    var message = Encoding.UTF8.GetString(body);
-                    var evento = JsonSerializer.Deserialize<ProdutoCriadoEvent>(message);
+                    await using var connection = await factory.CreateConnectionAsync(stoppingToken);
+                    await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                    if (evento != null)
+                    await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, queueName, stoppingToken);
+
+                    var consumer = new AsyncEventingBasicConsumer(channel);
+
+                    consumer.ReceivedAsync += async (model, ea) =>
                     {
-                        _logger.LogInformation(" [x] Produto Recebido no Pedido: {Nome} - Preço: {Preco}", evento.Nome, evento.Preco);
+                        try
+                        {
+                            var body = ea.Body.ToArray();
+                            var message = Encoding.UTF8.GetString(body);
+                            var evento = JsonSerializer.Deserialize<ProdutoCriadoEvent>(message);
 
-                        using var scope = _serviceProvider.CreateScope();
-                        var repo = scope.ServiceProvider.GetRequiredService<IProdutoSincronizadoRepository>();
+                            if (evento is null)
+                            {
+                                _logger.LogWarning("⚠️ Mensagem vazia ou inválida recebida na fila {QueueName}. Enviando para DLQ.", queueName);
+                                await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                                return;
+                            }
 
-                        var produto = new ProdutoSincronizado(
-                        evento.Id,
-                        evento.Nome,
-                        evento.Preco,
-                        evento.Estoque,
-                            ativo: true
-                        );
+                            _logger.LogInformation("📦 Evento de produto criado recebido na fila {QueueName} para o Produto ID: {ProdutoId}", queueName, evento.Id);
 
-                        await repo.SalvarOuAtualizarAsync(produto);
+                            using var scope = _serviceProvider.CreateScope();
+
+                            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                            var produtoExistente = await dbContext.ProdutosSincronizados
+                                .FirstOrDefaultAsync(p => p.Id
+                                == evento.Id, stoppingToken);
+
+                            if (produtoExistente is null)
+                            {
+                                // Produto não existe, criar novo registro
+                                var novoProduto = new ProdutoSincronizado(
+                                 id: evento.Id,
+                                    nome: evento.Nome,
+                                    preco: evento.Preco,
+                                    estoque: evento.Estoque,
+                                    ativo: true
+                                );
+                                dbContext.ProdutosSincronizados.Add(novoProduto);
+                            }
+                            else
+                            {
+                                // Produto existe, atualizar informações
+                                produtoExistente.Nome = evento.Nome;
+                                produtoExistente.Preco = evento.Preco;
+                                produtoExistente.Estoque = evento.Estoque;
+                                produtoExistente.Ativo = true;
+                            }
+
+                            await TentarAckAsync(channel, ea.DeliveryTag);
+                        }
+                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        {
+                            _logger.LogInformation("🛑 Processamento interrompido por cancelamento do serviço na fila {QueueName}.", queueName);
+                            await TentarNackAsync(channel, ea.DeliveryTag, requeue: true);
+                        }
+                        catch (JsonException ex)
+                        {
+                            _logger.LogError(ex, "❌ JSON inválido na fila {QueueName}. Sem requeue.", queueName);
+                            await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                        }
+                        catch (DomainException ex)
+                        {
+                            _logger.LogError(ex, "❌ Erro de domínio ao processar produto criado na fila {QueueName}. Sem requeue.", queueName);
+                            await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "❌ Erro inesperado ao processar produto criado na fila {QueueName}. Reenfileirando.", queueName);
+                            await TentarNackAsync(channel, ea.DeliveryTag, requeue: true);
+                        }
+                    };
+
+                    await channel.BasicConsumeAsync(
+                        queue: queueName,
+                        autoAck: false,
+                        consumer: consumer,
+                        cancellationToken: stoppingToken);
+
+                    while (!stoppingToken.IsCancellationRequested && connection.IsOpen && channel.IsOpen)
+                    {
+                        await Task.Delay(1000, stoppingToken);
                     }
-
-                    // Sucesso: Confirma a mensagem (Ack)
-                    await channel.BasicAckAsync(deliveryTag: ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Erro ao processar mensagem da fila {Queue}. Rejeitando e enviando para DLQ...", queueName);
+                    _logger.LogWarning(ex, "⚠️ Falha ao conectar ou consumir a fila {QueueName} no RabbitMQ. Tentando novamente em 5s...", queueName);
 
-                    // 🎯 3. O NACK: Rejeita a mensagem. Como o requeue é false, ela vai para a DLQ!
-                    await channel.BasicNackAsync(deliveryTag: ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
                 }
-            };
+            }
 
-            await channel.BasicConsumeAsync(
-                queue: queueName,
-                autoAck: false,
-                consumer: consumer,
-                cancellationToken: stoppingToken
-            );
+            async Task TentarAckAsync(IChannel ch, ulong deliveryTag)
+            {
+                if (!ch.IsOpen) return;
 
+                try
+                {
+                    await ch.BasicAckAsync(deliveryTag, multiple: false, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "⚠️ Falha ao enviar ACK para DeliveryTag {DeliveryTag} na fila {QueueName}.", deliveryTag, queueName);
+                }
+            }
+
+            async Task TentarNackAsync(IChannel ch, ulong deliveryTag, bool requeue)
+            {
+                if (!ch.IsOpen) return;
+
+                try
+                {
+                    await ch.BasicNackAsync(deliveryTag, multiple: false, requeue: requeue, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "⚠️ Falha ao enviar NACK (requeue={Requeue}) para DeliveryTag {DeliveryTag} na fila {QueueName}.", requeue, deliveryTag, queueName);
+                }
+            }
             _logger.LogInformation(" [*] Aguardando mensagens na fila: {Queue}", queueName);
 
-            // Mantém o worker escutando até a aplicação ser encerrada
             await Task.Delay(Timeout.Infinite, stoppingToken);
         }
         catch (OperationCanceledException)
