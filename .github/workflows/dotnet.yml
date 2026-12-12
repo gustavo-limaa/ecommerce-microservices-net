@@ -122,3 +122,5 @@ jobs:
           JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
           JWT__Issuer: "EcommerceAuth"
           JWT__Audience: "EcommerceClients"
+          PERF_TEST_PASSWORD: "SenhaForte123!"
+          PERF_TEST_EMAIL: "zander@teste.com"
