@@ -84,7 +84,7 @@ jobs:
         run: dotnet test --no-build --configuration Release --verbosity normal --filter "FullyQualifiedName!~Ecommerce.Performance.Tests"
         env:
           JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
-          ConnectionStrings__DefaultConnection: "Server=localhost;Port=3306;Database=EcommerceDb;Uid=root;Pwd=${{ secrets.MYSQL_ROOT_PASS }};"
+          ConnectionStrings__DefaultConnection: "Server=localhost;Port=3306;Database=EcommerceDb;Uid=root;Pwd=${{secrets.MYSQL_ROOT_PASS}};"
           RabbitMqSettings__Host: localhost
           RabbitMqSettings__Port: 5672
           RabbitMqSettings__Username: guest
@@ -111,7 +111,7 @@ jobs:
         shell: pwsh
         run: ./test-db.ps1 -Filter "FullyQualifiedName~Ecommerce.Performance.Tests"
         env:
-          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS }}
+          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "EcommerceDb"
           AUTH_DB_NAME: "EcommerceAuthDb"
