@@ -25,7 +25,8 @@ function Start-TestDb {
         }
         Start-Sleep -Seconds 2
     }
-
+  docker compose @composeFiles ps -a
+  docker compose @composeFiles logs mysql --tail=50
     throw "Timeout aguardando o serviço mysql ficar pronto."
 }
 
