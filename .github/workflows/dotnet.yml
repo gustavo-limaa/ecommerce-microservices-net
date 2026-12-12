@@ -112,7 +112,7 @@ jobs:
         run: ./test-db.ps1 -Filter "FullyQualifiedName~Ecommerce.Performance.Tests"
         env:
           ConnectionStrings__DefaultConnection: "Server=localhost;Port=3308;Database=EcommerceDb;Uid=test_user;Pwd=455368;"
-          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
+          MYSQL_ROOT_PASS: 455368
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "EcommerceDb"
           AUTH_DB_NAME: "EcommerceAuthDb"

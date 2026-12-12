@@ -8,7 +8,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $composeFiles = @("-f", "docker-compose.yml", "-f", "docker-compose.test.yml")
-
+if ([string]::IsNullOrWhiteSpace($env:MYSQL_ROOT_PASS))
+ { Write-Host "AVISO: MYSQL_ROOT_PASS esta vazia no ambiente do runner!" -ForegroundColor Red }
 function Start-TestDb {
     Write-Host "Subindo mysql de teste em 127.0.0.1:3308..." -ForegroundColor Cyan
     docker compose @composeFiles up -d mysql
