@@ -111,7 +111,7 @@ jobs:
         shell: pwsh
         run: ./test-db.ps1 -Filter "FullyQualifiedName~Ecommerce.Performance.Tests"
         env:
-        ConnectionStrings__DefaultConnection: "Server=localhost;Port=3308;Database=EcommerceDb;Uid=test_user;Pwd=${{secrets.MYSQL_ROOT_PASS_TEST }};"
+          ConnectionStrings__DefaultConnection: "Server=localhost;Port=3308;Database=EcommerceDb;Uid=test_user;Pwd=${{secrets.MYSQL_ROOT_PASS_TEST }};"
           MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "EcommerceDb"
