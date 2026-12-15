@@ -32,7 +32,11 @@ function Show-ComposeDiagnostics {
 
 function Start-TestDb {
     Test-RequiredEnv
-
+    $cfg = docker compose @composeFiles config --format json | ConvertFrom-Json 
+    Write-Host "Variáveis que o serviço mysql vai receber:" -ForegroundColor Cyan
+    $cfg.services.mysql.environment.PSObject.Properties | ForEach-Object {
+    Write-Host ("  {0} (tamanho: {1})" -f $_.Name, ("$($_.Value)").Length)
+    }
     Write-Host "Subindo ambiente e gateway em http://127.0.0.1:5000 (MySQL de teste em 127.0.0.1:3308)..." -ForegroundColor Cyan
     docker compose @composeFiles up -d gateway
 
