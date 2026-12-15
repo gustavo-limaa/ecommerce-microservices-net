@@ -118,9 +118,9 @@ jobs:
           AUTH_DB_NAME: "EcommerceAuthDb"
           RABBITMQ_USER: "guest"
           RABBITMQ_PASS: "guest"
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
-          JWT__Issuer: "EcommerceAuth"
-          JWT__Audience: "EcommerceClients"
+          JWT_SECRET: 0_C0nh3c1m3nt0_L1b3rt4_A_M3nt3_Hum4n4!@2026
+          JwtSettings__Secret: 0_C0nh3c1m3nt0_L1b3rt4_A_M3nt3_Hum4n4!@2026
+          JWT__Issuer: "Ecommerce.Auth.Api"
+          JWT__Audience: "Ecommerce.apis"
           PERF_TEST_PASSWORD: "SenhaForte123!"
           PERF_TEST_EMAIL: "zander@teste.com"
