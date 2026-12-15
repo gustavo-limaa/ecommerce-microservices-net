@@ -111,19 +111,18 @@ jobs:
         shell: pwsh
         run: ./test-db.ps1 -Filter "FullyQualifiedName~Ecommerce.Performance.Tests"
         env:
-          ConnectionStrings__DefaultConnection: ${{ secrets.DEFAULT_DB_CONNECTION_TEST }}
-          ConnectionStrings__AuthConnection: ${{ secrets.AUTH_DB_CONNECTION_TEST }}
-          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
-          MYSQL_ROOT_PASS_TEST: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
-          MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
+          ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_Pedido_DB;Uid=root;Pwd=CiTest2026abc;"
+          ConnectionStrings__AuthConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_AuthDb;Uid=root;Pwd=CiTest2026abc;"
+          MYSQL_ROOT_PASS: "158575"
+          MYSQL_ROOT_PASS_TEST: "455368" 
+          MYSQL_ROOT_PASSWORD: "158575"
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "Ecommerce_Pedido_DB"
           AUTH_DB_NAME: "Ecommerce_AuthDb"
           RABBITMQ_USER: "guest"
           RABBITMQ_PASS: "guest"
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JwtSettings__Secret: ${{ secrets.JWT_SECRET }}
           JWT__Issuer: "Ecommerce.Auth.Api"
           JWT__Audience: "Ecommerce.apis"
-          PERF_TEST_EMAIL: ${{ secrets.PERF_TEST_EMAIL }}
-          PERF_TEST_PASSWORD: ${{ secrets.PERF_TEST_PASSWORD }}
+          PERF_TEST_EMAIL: zander@teste.com
+          PERF_TEST_PASSWORD: SenhaForte123!

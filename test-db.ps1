@@ -9,21 +9,24 @@ param(
 $ErrorActionPreference = "Stop"
 $composeFiles = @("-f", "docker-compose.yml", "-f", "docker-compose.test.yml")
 
-
 function Test-RequiredEnv {
     $names = "MYSQL_ROOT_PASS", "MYSQL_DB_NAME", "JWT_SECRET", "JWT__Issuer",
              "JWT__Audience", "RABBITMQ_USER", "RABBITMQ_PASS"
+    $missing = @()
     foreach ($name in $names) {
         $value = [Environment]::GetEnvironmentVariable($name)
         if ([string]::IsNullOrWhiteSpace($value)) {
-            Write-Host "ERRO: $name chegou vazia!" -ForegroundColor Red
+            $missing += $name
+            Write-Host "ERRO: $name vazia!" -ForegroundColor Red
         }
         else {
             Write-Host "OK: $name (tamanho: $($value.Length))" -ForegroundColor Green
         }
     }
+    if ($missing.Count -gt 0) {
+        throw "Variáveis vazias: $($missing -join ', ')"
+    }
 }
-
 function Show-ComposeDiagnostics {
     docker compose @composeFiles ps -a
     docker compose @composeFiles logs --tail=100
@@ -45,10 +48,11 @@ function Start-TestDb {
     docker compose @composeFiles up -d --wait --wait-timeout 180 gateway
 
 
-    if ($LASTEXITCODE -ne 0) {
-        Show-ComposeDiagnostics
-        throw "docker compose up falhou ou estourou o tempo (exit code $LASTEXITCODE)"
-    }
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+    Show-ComposeDiagnostics
+    throw "docker compose up falhou ou estourou o tempo (exit code $code)"
+}
 
     # Janela para pegar serviço que cai logo depois do boot
     Start-Sleep -Seconds 10
