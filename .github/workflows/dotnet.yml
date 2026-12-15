@@ -111,8 +111,8 @@ jobs:
         shell: pwsh
         run: ./test-db.ps1 -Filter "FullyQualifiedName~Ecommerce.Performance.Tests"
         env:
-          ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_Pedido_DB;Uid=root;Pwd=CiTest2026abc;"
-          ConnectionStrings__AuthConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_AuthDb;Uid=root;Pwd=CiTest2026abc;"
+          ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_Pedido_DB;Uid=root;Pwd=455368;"
+          ConnectionStrings__AuthConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_AuthDb;Uid=root;Pwd=455368;"
           MYSQL_ROOT_PASS: "158575"
           MYSQL_ROOT_PASS_TEST: "455368" 
           MYSQL_ROOT_PASSWORD: "158575"
