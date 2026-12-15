@@ -21,20 +21,19 @@ function Start-TestDb {
     docker compose @composeFiles up -d gateway
 
     Write-Host "Aguardando http://localhost:5000 responder..." -ForegroundColor Cyan
-    $healthUrl = "http://127.0.0.1:5000/health/live"
+    $healthUrl = "http://127.0.0.1:5000/health/ready"
 
     for ($i = 0; $i -lt 45; $i++) {
+   
         try {
-            $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
-            if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
-                Write-Host "Gateway pronto em http://localhost:5000 (HTTP $($resp.StatusCode))." -ForegroundColor Green
-                return
-            }
-        }
-        catch {
-            Start-Sleep -Seconds 2
-        }
+        $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
+        if ($resp.StatusCode -eq 200) { return }
+   }
+    catch {
+        Write-Host "Tentativa $($i+1): $($_.Exception.Message)" -ForegroundColor DarkGray
     }
+    Start-Sleep -Seconds 2   # fora do catch, pra sempre esperar
+}
 
     docker compose @composeFiles ps -a
     docker compose @composeFiles logs mysql gateway --tail=50
@@ -42,37 +41,40 @@ function Start-TestDb {
 }
 
 function Invoke-IntegrationTests {
-    Write-Host "Executando dotnet test..." -ForegroundColor Cyan
-    if ([string]::IsNullOrWhiteSpace($Filter)) {
-        dotnet test
+    $testArgs = @("test", "--configuration", "Release", "--logger", "console;verbosity=detailed")
+    if (-not [string]::IsNullOrWhiteSpace($Filter)) {
+        $testArgs += @("--filter", $Filter)
     }
-    else {
-        dotnet test --filter $Filter
-    }
-}
 
-function Stop-TestDb {
-    Write-Host "Desativando serviços do Compose..." -ForegroundColor Yellow
-    docker compose @composeFiles down
+    dotnet @testArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet test falhou (exit code $LASTEXITCODE)"
+    }
 }
 
 switch ($Action) {
-    "up" {
-        Start-TestDb
-    }
-    "test" {
-        Invoke-IntegrationTests
-    }
-    "down" {
-        Stop-TestDb
-    }
+    "up"   { Start-TestDb }
+    "test" { Invoke-IntegrationTests }
+    "down" { Stop-TestDb }
     "run" {
+        $failed = $false
         try {
             Start-TestDb
             Invoke-IntegrationTests
         }
+        catch {
+            $failed = $true
+            Write-Host "FALHA: $_" -ForegroundColor Red
+            docker compose @composeFiles ps -a
+            docker compose @composeFiles logs --tail=100   # logs ANTES do down
+        }
         finally {
             Stop-TestDb
         }
+        if ($failed) { exit 1 }
     }
+}
+function Stop-TestDb {
+    Write-Host "Desativando serviços do Compose..." -ForegroundColor Yellow
+    docker compose @composeFiles down
 }
