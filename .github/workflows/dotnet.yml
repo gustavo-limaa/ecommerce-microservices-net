@@ -114,7 +114,7 @@ jobs:
           ConnectionStrings__DefaultConnection: ${{ secrets.DEFAULT_DB_CONNECTION_TEST }}
           ConnectionStrings__AuthConnection: ${{ secrets.AUTH_DB_CONNECTION_TEST }}
           MYSQL_ROOT_PASS_TEST: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
-          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS_TEST }}
+          MYSQL_ROOT_PASS: ${{ secrets.MYSQL_ROOT_PASS }}
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "Ecommerce_Pedido_DB"
           AUTH_DB_NAME: "Ecommerce_AuthDb"
@@ -125,4 +125,4 @@ jobs:
           JWT__Issuer: "Ecommerce.Auth.Api"
           JWT__Audience: "Ecommerce.apis"
           PERF_TEST_EMAIL: ${{ vars.PERF_TEST_EMAIL }}
-          PERF_TEST_PASSWORD: ${{ secrets.PERF_TEST_PASSWORD }}
+          MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASS}}

@@ -9,35 +9,58 @@ param(
 $ErrorActionPreference = "Stop"
 $composeFiles = @("-f", "docker-compose.yml", "-f", "docker-compose.test.yml")
 
+# ---------------------------------------------------------------
+# FUNÇÕES (sempre declaradas ANTES do switch no fim do arquivo)
+# ---------------------------------------------------------------
+
+function Test-RequiredEnv {
+    foreach ($name in "MYSQL_ROOT_PASSWORD", "MYSQL_ROOT_PASS", "MYSQL_ROOT_PASS_TEST") {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            Write-Host "ERRO: $name chegou vazia no runner!" -ForegroundColor Red
+        }
+        else {
+            Write-Host "OK: $name recebida (tamanho: $($value.Length) caracteres)." -ForegroundColor Green
+        }
+    }
+}
+
+function Show-ComposeDiagnostics {
+    docker compose @composeFiles ps -a
+    docker compose @composeFiles logs --tail=100
+}
+
 function Start-TestDb {
-    if ([string]::IsNullOrWhiteSpace($env:MYSQL_ROOT_PASS)) {
-        Write-Host "ERRO: MYSQL_ROOT_PASS chegou vazia no runner!" -ForegroundColor Red
-    }
-    else {
-        Write-Host "OK: MYSQL_ROOT_PASS recebida (tamanho: $($env:MYSQL_ROOT_PASS.Length) caracteres)." -ForegroundColor Green
-    }
+    Test-RequiredEnv
 
     Write-Host "Subindo ambiente e gateway em http://127.0.0.1:5000 (MySQL de teste em 127.0.0.1:3308)..." -ForegroundColor Cyan
     docker compose @composeFiles up -d gateway
 
-    Write-Host "Aguardando http://localhost:5000 responder..." -ForegroundColor Cyan
+    # Comando nativo não lança exceção sozinho: precisa checar o exit code
+    if ($LASTEXITCODE -ne 0) {
+        Show-ComposeDiagnostics
+        throw "docker compose up falhou (exit code $LASTEXITCODE)"
+    }
+
+    Write-Host "Aguardando http://127.0.0.1:5000 responder..." -ForegroundColor Cyan
     $healthUrl = "http://127.0.0.1:5000/health/ready"
 
     for ($i = 0; $i -lt 45; $i++) {
-   
         try {
-        $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
-        if ($resp.StatusCode -eq 200) { return }
-   }
-    catch {
-        Write-Host "Tentativa $($i+1): $($_.Exception.Message)" -ForegroundColor DarkGray
+            $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
+            if ($resp.StatusCode -eq 200) {
+                Write-Host "Gateway pronto (HTTP 200)." -ForegroundColor Green
+                return
+            }
+        }
+        catch {
+            Write-Host "Tentativa $($i + 1)/45: $($_.Exception.Message)" -ForegroundColor DarkGray
+        }
+        Start-Sleep -Seconds 2
     }
-    Start-Sleep -Seconds 2   # fora do catch, pra sempre esperar
-}
 
-    docker compose @composeFiles ps -a
-    docker compose @composeFiles logs mysql gateway --tail=50
-    throw "Timeout aguardando http://localhost:5000 responder."
+    Show-ComposeDiagnostics
+    throw "Timeout aguardando $healthUrl responder."
 }
 
 function Invoke-IntegrationTests {
@@ -52,6 +75,15 @@ function Invoke-IntegrationTests {
     }
 }
 
+function Stop-TestDb {
+    Write-Host "Desativando serviços do Compose..." -ForegroundColor Yellow
+    docker compose @composeFiles down
+}
+
+# ---------------------------------------------------------------
+# EXECUÇÃO (sempre por último)
+# ---------------------------------------------------------------
+
 switch ($Action) {
     "up"   { Start-TestDb }
     "test" { Invoke-IntegrationTests }
@@ -65,16 +97,12 @@ switch ($Action) {
         catch {
             $failed = $true
             Write-Host "FALHA: $_" -ForegroundColor Red
-            docker compose @composeFiles ps -a
-            docker compose @composeFiles logs --tail=100   # logs ANTES do down
+            # Logs ANTES do down, senão a evidência some
+            Show-ComposeDiagnostics
         }
         finally {
             Stop-TestDb
         }
         if ($failed) { exit 1 }
     }
-}
-function Stop-TestDb {
-    Write-Host "Desativando serviços do Compose..." -ForegroundColor Yellow
-    docker compose @composeFiles down
 }
