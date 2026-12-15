@@ -9,18 +9,17 @@ param(
 $ErrorActionPreference = "Stop"
 $composeFiles = @("-f", "docker-compose.yml", "-f", "docker-compose.test.yml")
 
-# ---------------------------------------------------------------
-# FUNÇÕES (sempre declaradas ANTES do switch no fim do arquivo)
-# ---------------------------------------------------------------
 
 function Test-RequiredEnv {
-    foreach ($name in "MYSQL_ROOT_PASSWORD", "MYSQL_ROOT_PASS", "MYSQL_ROOT_PASS_TEST") {
+    $names = "MYSQL_ROOT_PASS", "MYSQL_DB_NAME", "JWT_SECRET", "JWT__Issuer",
+             "JWT__Audience", "RABBITMQ_USER", "RABBITMQ_PASS"
+    foreach ($name in $names) {
         $value = [Environment]::GetEnvironmentVariable($name)
         if ([string]::IsNullOrWhiteSpace($value)) {
-            Write-Host "ERRO: $name chegou vazia no runner!" -ForegroundColor Red
+            Write-Host "ERRO: $name chegou vazia!" -ForegroundColor Red
         }
         else {
-            Write-Host "OK: $name recebida (tamanho: $($value.Length) caracteres)." -ForegroundColor Green
+            Write-Host "OK: $name (tamanho: $($value.Length))" -ForegroundColor Green
         }
     }
 }
@@ -30,21 +29,30 @@ function Show-ComposeDiagnostics {
     docker compose @composeFiles logs --tail=100
 }
 
+function Assert-ServicesAlive {
+
+    $dead = docker compose @composeFiles ps --status exited --services
+    if ($dead) {
+        Show-ComposeDiagnostics
+        throw "Serviços encerraram após o boot: $dead"
+    }
+}
+
 function Start-TestDb {
     Test-RequiredEnv
-    $cfg = docker compose @composeFiles config --format json | ConvertFrom-Json 
-    Write-Host "Variáveis que o serviço mysql vai receber:" -ForegroundColor Cyan
-    $cfg.services.mysql.environment.PSObject.Properties | ForEach-Object {
-    Write-Host ("  {0} (tamanho: {1})" -f $_.Name, ("$($_.Value)").Length)
-    }
-    Write-Host "Subindo ambiente e gateway em http://127.0.0.1:5000 (MySQL de teste em 127.0.0.1:3308)..." -ForegroundColor Cyan
-    docker compose @composeFiles up -d gateway
 
-    # Comando nativo não lança exceção sozinho: precisa checar o exit code
+    Write-Host "Subindo ambiente e gateway em http://127.0.0.1:5000 (MySQL de teste em 127.0.0.1:3308)..." -ForegroundColor Cyan
+    docker compose @composeFiles up -d --wait --wait-timeout 180 gateway
+
+
     if ($LASTEXITCODE -ne 0) {
         Show-ComposeDiagnostics
-        throw "docker compose up falhou (exit code $LASTEXITCODE)"
+        throw "docker compose up falhou ou estourou o tempo (exit code $LASTEXITCODE)"
     }
+
+    # Janela para pegar serviço que cai logo depois do boot
+    Start-Sleep -Seconds 10
+    Assert-ServicesAlive
 
     Write-Host "Aguardando http://127.0.0.1:5000 responder..." -ForegroundColor Cyan
     $healthUrl = "http://127.0.0.1:5000/health/ready"
@@ -54,6 +62,7 @@ function Start-TestDb {
             $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
             if ($resp.StatusCode -eq 200) {
                 Write-Host "Gateway pronto (HTTP 200)." -ForegroundColor Green
+                Assert-ServicesAlive
                 return
             }
         }
@@ -84,9 +93,6 @@ function Stop-TestDb {
     docker compose @composeFiles down
 }
 
-# ---------------------------------------------------------------
-# EXECUÇÃO (sempre por último)
-# ---------------------------------------------------------------
 
 switch ($Action) {
     "up"   { Start-TestDb }
@@ -94,15 +100,18 @@ switch ($Action) {
     "down" { Stop-TestDb }
     "run" {
         $failed = $false
+        $inTests = $false
         try {
-            Start-TestDb
+            Start-TestDb          # já mostra diagnóstico quando falha
+            $inTests = $true
             Invoke-IntegrationTests
         }
         catch {
             $failed = $true
             Write-Host "FALHA: $_" -ForegroundColor Red
-            # Logs ANTES do down, senão a evidência some
-            Show-ComposeDiagnostics
+            # Se a falha foi nos testes, os logs ainda não foram mostrados.
+            # Precisa vir ANTES do down, senão a evidência some.
+            if ($inTests) { Show-ComposeDiagnostics }
         }
         finally {
             Stop-TestDb

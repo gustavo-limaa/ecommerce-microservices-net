@@ -91,8 +91,21 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 
 using (var scope = app.Services.CreateScope())
 {
-    var context = scope.ServiceProvider.GetRequiredService<CatalogoDbContext>(); // Substitua pelo nome do seu DbContext do Catálogo
-    context.Database.Migrate();
+    var context = scope.ServiceProvider.GetRequiredService<CatalogoDbContext>();
+    MigrateWithRetry(context);   // <- faltou chamar
+
+    static void MigrateWithRetry(DbContext db, int attempts = 15)
+    {
+        for (var i = 1; ; i++)
+        {
+            try { db.Database.Migrate(); return; }
+            catch (Exception ex) when (i < attempts)
+            {
+                Console.WriteLine($"Migrate tentativa {i}/{attempts} falhou: {ex.Message}");
+                Thread.Sleep(TimeSpan.FromSeconds(3));
+            }
+        }
+    }
 }
 
 // Middlewares

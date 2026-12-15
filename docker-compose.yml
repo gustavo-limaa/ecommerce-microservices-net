@@ -9,13 +9,13 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASS}
       MYSQL_DATABASE: ${MYSQL_DB_NAME}
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD"]
-      interval: 10s
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      start_period: 30s
     networks:
       - ecommerce-network
-
   rabbitmq:
     image: rabbitmq:3-management
     container_name: ecommerce-rabbitmq
@@ -34,6 +34,7 @@ services:
       - ecommerce-network
 
   pedido.api:
+    restart: on-failure:5  
     build:
       context: .
       dockerfile: Ecommerce.Pedido.Api/Dockerfile
@@ -81,6 +82,7 @@ services:
       - ecommerce-network
             
   catalogo.api:
+    restart: on-failure:5
     build:
       context: .
       dockerfile: Ecommerce.Catalogo.Api/Dockerfile
@@ -128,6 +130,7 @@ services:
       - ecommerce-network
 
   ecommerce.auth.api:
+    restart: on-failure:5
     build:
       context: .
       dockerfile: Ecommerce.Auth.Api/Dockerfile
