@@ -66,10 +66,25 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 });
 
 app.MapAuthEndpoints();
-using var scope = app.Services.CreateScope();
-var context = scope.ServiceProvider.GetRequiredService<UsuarioDbContext>();
-context.Database.Migrate();
 
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<UsuarioDbContext>();
+    MigrateWithRetry(context);   // <- faltou chamar
+
+    static void MigrateWithRetry(DbContext db, int attempts = 15)
+    {
+        for (var i = 1; ; i++)
+        {
+            try { db.Database.Migrate(); return; }
+            catch (Exception ex) when (i < attempts)
+            {
+                Console.WriteLine($"Migrate tentativa {i}/{attempts} falhou: {ex.Message}");
+                Thread.Sleep(TimeSpan.FromSeconds(3));
+            }
+        }
+    }
+}
 app.UseAuthentication();
 app.UseAuthorization();
 
