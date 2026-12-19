@@ -37,8 +37,8 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
         builder.UseSetting("JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
         builder.UseSetting("JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
-        builder.UseSetting("JwtSettings:Issuer", "EcommerceAuthApi");
-        builder.UseSetting("JwtSettings:Audience", "EcommerceClients");
+        builder.UseSetting("JwtSettings:Issuer", "Ecommerce.Auth.Api");
+        builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
         builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
 
         // 🎯 3. Injeta as configurações no IConfiguration
@@ -49,8 +49,8 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
                 { "ConnectionStrings:DefaultConnection", TestConnectionString },
                 { "JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!" },
                 { "JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!" },
-                { "JwtSettings:Issuer", "EcommerceAuthApi" },
-                { "JwtSettings:Audience", "EcommerceClients" },
+                { "JwtSettings:Issuer", "Ecommerce.Auth.Api" },
+                { "JwtSettings:Audience", "Ecommerce.apis" },
                 { "JwtSettings:ExpiracaoHoras", "2" }
             });
         });

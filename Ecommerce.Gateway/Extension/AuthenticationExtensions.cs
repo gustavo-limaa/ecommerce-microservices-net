@@ -12,7 +12,8 @@ public static class AuthenticationExtensions
         var secretKey = configuration["JwtSettings:Secret"]
             ?? throw new InvalidOperationException("A chave JWT 'JwtSettings:Secret' não foi configurada nas variáveis de ambiente!");
 
-        var key = Encoding.ASCII.GetBytes(secretKey);
+        var key = Encoding.UTF8
+            .GetBytes(secretKey);
 
         services.AddAuthentication(options =>
         {

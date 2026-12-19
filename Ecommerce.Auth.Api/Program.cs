@@ -22,6 +22,10 @@ builder.Services.AddHealthChecks()
     .AddMySql(connectionString);
 var jwtSecret = builder.Configuration["JwtSettings:Secret"]
     ?? throw new InvalidOperationException("JwtSettings:Secret não configurado!");
+var jwtIssuer = builder.Configuration["JwtSettings:Issuer"]
+    ?? throw new InvalidOperationException("JwtSettings:Issuer não configurado!");
+var jwtAudience = builder.Configuration["JwtSettings:Audience"]
+    ?? throw new InvalidOperationException("JwtSettings:Audience não configurado!");
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -30,9 +34,11 @@ builder.Services
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(jwtSecret)),
-            ValidateIssuer = false,
-            ValidateAudience = false,
+            ValidAudience = jwtAudience,
+            ValidIssuer = jwtIssuer,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+            ValidateIssuer = true,
+            ValidateAudience = true,
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
         }; options.Events = new JwtBearerEvents
@@ -45,7 +51,6 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -61,10 +66,25 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 });
 
 app.MapAuthEndpoints();
-using var scope = app.Services.CreateScope();
-var context = scope.ServiceProvider.GetRequiredService<UsuarioDbContext>();
-context.Database.Migrate();
 
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<UsuarioDbContext>();
+    MigrateWithRetry(context);   // <- faltou chamar
+
+    static void MigrateWithRetry(DbContext db, int attempts = 15)
+    {
+        for (var i = 1; ; i++)
+        {
+            try { db.Database.Migrate(); return; }
+            catch (Exception ex) when (i < attempts)
+            {
+                Console.WriteLine($"Migrate tentativa {i}/{attempts} falhou: {ex.Message}");
+                Thread.Sleep(TimeSpan.FromSeconds(3));
+            }
+        }
+    }
+}
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
-namespace Ecommerce.Pedido.Api.Mensageria;
+namespace Ecommerce.Pedido.Api.Mensageria.Services;
 
 public class RabbitMqHealthCheck : IHealthCheck
 {

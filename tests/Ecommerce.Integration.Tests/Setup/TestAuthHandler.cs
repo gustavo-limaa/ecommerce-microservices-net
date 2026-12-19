@@ -25,7 +25,7 @@ public class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions
         new Claim(ClaimTypes.NameIdentifier, "00000000-0000-0000-0000-000000000001"),
         new Claim(ClaimTypes.Name, "Usuario Teste"),
         new Claim(ClaimTypes.Role, "Admin")
-    };
+        };
 
         var identity = new ClaimsIdentity(claims, "TestScheme");
         var principal = new ClaimsPrincipal(identity);

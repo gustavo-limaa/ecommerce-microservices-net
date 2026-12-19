@@ -18,7 +18,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? builder.Configuration.GetConnectionString("PedidoTestConnection")
-    ?? "Server=127.0.0.1;Port=3308;Database=ecommerce_Payment_db;Uid=root;Pwd=root;";
+    ?? "Server=127.0.0.1;Port=3308;Database=ecommerce_payment_db;Uid=root;Pwd=root;";
 
 builder.Services.AddDbContext<PaymentDbContext>(options =>
     options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 30))));

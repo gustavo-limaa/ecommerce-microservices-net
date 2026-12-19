@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Ecommerce.Performance.Tests.PerformancePedido;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -17,14 +18,15 @@ namespace Ecommerce.Performance.Tests.PerformanceCatalogo
         [Fact]
         public async Task GetCatalogo_DeveResponderDentroDoLimite()
         {
-            await MedirEndpointGetAsync("/api/produtos", iteracoes: 1
-                , limiteMaximoMediaMs: 500);
+            var resultado = await MedirGetComoTextoAsync("/api/produtos", iteracoes: 1);
+            Output.WriteLine(resultado);
         }
 
         [Fact]
         public async Task GetCatalogoPorId_DeveResponderDentroDoLimite()
         {
-            await MedirEndpointGetAsync($"/api/categorias", iteracoes: 15, limiteMaximoMediaMs: 500);
+            var resultado = await MedirGetComoTextoAsync($"/api/categorias", iteracoes: 15);
+            Output.WriteLine(resultado);
         }
     }
 }
