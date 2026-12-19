@@ -20,7 +20,10 @@ namespace Ecommerce.Integration.Tests.Setup;
 
 public class CatalogoWebApplicationFactory : WebApplicationFactory<ICatalogoAssemblyMarker>, IAsyncLifetime
 {
-    private const string TestConnectionString = "Server=127.0.0.1;Port=3308;Database=ecommerce_catalogo_testes_db;Uid=test_user;Pwd=455368;";
+    private static readonly string TestConnectionString =
+        Environment.GetEnvironmentVariable("ConnectionStrings__CatalogoConnection")
+        ?? throw new InvalidOperationException(
+            "Configure ConnectionStrings__CatalogoConnection com a conexão do banco de testes.");
     private DbConnection? _dbConnection;
     private Respawner? _respawner;
 
