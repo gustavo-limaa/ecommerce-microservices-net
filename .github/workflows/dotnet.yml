@@ -113,9 +113,9 @@ jobs:
         env:
           ConnectionStrings__DefaultConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_Pedido_DB;Uid=root;Pwd=***REMOVED***;"
           ConnectionStrings__AuthConnection: "Server=127.0.0.1;Port=3308;Database=Ecommerce_AuthDb;Uid=root;Pwd=***REMOVED***;"
-          MYSQL_ROOT_PASS: "158575"
+          MYSQL_ROOT_PASS: "***REMOVED***"
           MYSQL_ROOT_PASS_TEST: "***REMOVED***" 
-          MYSQL_ROOT_PASSWORD: "158575"
+          MYSQL_ROOT_PASSWORD: "***REMOVED***"
           MYSQL_PORT: "3308"
           MYSQL_DB_NAME: "Ecommerce_Pedido_DB"
           AUTH_DB_NAME: "Ecommerce_AuthDb"
