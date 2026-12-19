@@ -80,7 +80,8 @@ public class RoleTestRouteIntegration : AuthTestBase
     private static string GerarJwtAdminTeste()
     {
         const string secretKey = "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!";
-        var key = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8
+            .GetBytes(secretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256Signature);
 
         var claims = new[]
@@ -92,6 +93,8 @@ public class RoleTestRouteIntegration : AuthTestBase
     };
 
         var token = new JwtSecurityToken(
+            issuer: "Ecommerce.Auth.Api",
+            audience: "Ecommerce.apis",
             claims: claims,
             expires: DateTime.UtcNow.AddHours(2),
             signingCredentials: credentials

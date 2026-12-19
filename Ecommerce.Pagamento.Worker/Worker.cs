@@ -74,15 +74,16 @@ public class Worker(
                         }
                         else
                         {
-                            // 2. Processa o pagamento normalmente
+                            // 2. Processa o pagamento
                             var resultadoPagamento = await pagamentoService.ProcessarPagamento(pedidoEvento);
 
-                            // 3. Marca como processado na memória para blindar contra duplicidade no futuro
-                            await pagamentoService.MarcarComoProcessadoAsync(pedidoEvento.PedidoId);
-
-                            // 4. Publica a resposta
+                            // 3. Publica a resposta do pagamento na fila de resposta
                             var respostaBody = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(resultadoPagamento));
+
                             await channel.BasicPublishAsync("", QueueResposta, true, respostaBody, stoppingToken);
+
+                            // 4. Marca o pagamento como processado para evitar duplicatas futuras
+                            await pagamentoService.MarcarComoProcessadoAsync(pedidoEvento.PedidoId);
 
                             logger.LogInformation("📢 Resposta de pagamento enviada para a fila: {Queue}", QueueResposta);
                         }

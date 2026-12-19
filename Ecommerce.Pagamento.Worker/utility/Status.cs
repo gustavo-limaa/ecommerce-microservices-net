@@ -3,6 +3,6 @@
 public enum StatusPagamento
 {
     AguardandoPagamento = 0,
-    Aprovado = 1,
-    Reprovado = 2
+    Aprovado = 2,
+    Reprovado = 4
 }

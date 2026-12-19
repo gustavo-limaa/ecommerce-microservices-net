@@ -1,4 +1,5 @@
-﻿using Ecommerce.Pedido.Api.Infrastructure.Data;
+﻿using Ecommerce.Pedido.Api.Domain.GlobalErros.Exceptions;
+using Ecommerce.Pedido.Api.Infrastructure.Data;
 using Ecommerce.Pedido.Api.Mensageria.Configuration;
 using Ecommerce.Pedido.Api.Mensageria.Events;
 using Microsoft.EntityFrameworkCore;
@@ -28,66 +29,143 @@ public class PagamentoConcluidoConsumer(
             Password = _settings.Password
         };
 
-        using var connection = await factory.CreateConnectionAsync(stoppingToken);
-        using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
-
-        await channel.QueueDeclareAsync(
-            queue: QueueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            cancellationToken: stoppingToken);
-
-        var consumer = new AsyncEventingBasicConsumer(channel);
-
-        consumer.ReceivedAsync += async (model, ea) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var body = ea.Body.ToArray();
-                var message = Encoding.UTF8.GetString(body);
-                var evento = JsonSerializer.Deserialize<PagamentoConcluidoEvent>(message);
+                await using var connection = await factory.CreateConnectionAsync(stoppingToken);
+                await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
-                if (evento != null)
+                await RabbitMqTopologyBuilder.DeclareQueueWithDlqAsync(channel, QueueName, stoppingToken);
+
+                var consumer = new AsyncEventingBasicConsumer(channel);
+
+                consumer.ReceivedAsync += async (model, ea) =>
                 {
-                    logger.LogInformation("📩 Resposta de pagamento recebida para o Pedido ID: {PedidoId}", evento.PedidoId);
-
-                    using var scope = serviceProvider.CreateScope();
-                    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-                    var pedido = await dbContext.Pedidos.FirstOrDefaultAsync(p => p.Id == evento.PedidoId, stoppingToken);
-
-                    if (pedido != null)
+                    try
                     {
-                        pedido.AlterarStatus(evento.Status);
-                        await dbContext.SaveChangesAsync(stoppingToken);
+                        var body = ea.Body.ToArray();
+                        var message = Encoding.UTF8.GetString(body);
+                        var evento = JsonSerializer.Deserialize<PagamentoConcluidoEvent>(message);
 
-                        logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
+                        if (evento is null)
+                        {
+                            logger.LogWarning("⚠️ Mensagem vazia ou inválida recebida na fila {QueueName}. Enviando para DLQ.", QueueName);
+                            await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                            return;
+                        }
+
+                        logger.LogInformation("📩 Resposta de pagamento recebida para o Pedido ID: {PedidoId}", evento.PedidoId);
+
+                        using var scope = serviceProvider.CreateScope();
+                        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                        var pedido = await dbContext.Pedidos
+                            .FirstOrDefaultAsync(p => p.Id == evento.PedidoId, stoppingToken);
+
+                        if (pedido is null)
+                        {
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} não foi localizado no banco de dados.", evento.PedidoId);
+                            await TentarAckAsync(channel, ea.DeliveryTag);
+                            return;
+                        }
+
+                        if (pedido.Status == StatusPedido.Processando)
+                        {
+                            pedido.AlterarStatus(evento.Status);
+                            await dbContext.SaveChangesAsync(stoppingToken);
+                            logger.LogInformation("✅ Pedido ID: {PedidoId} atualizado no banco com sucesso!", evento.PedidoId);
+                        }
+                        else if (pedido.Status == evento.Status)
+                        {
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} já estava com o status {StatusAtual}. Nenhuma alteração feita.", evento.PedidoId, pedido.Status);
+                        }
+                        else
+                        {
+                            logger.LogWarning("⚠️ Pedido ID: {PedidoId} não está no status 'Processando'. Status atual: {StatusAtual}", evento.PedidoId, pedido.Status);
+                        }
+
+                        await TentarAckAsync(channel, ea.DeliveryTag);
                     }
-                    else
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
-                        logger.LogWarning("⚠️ Pedido ID: {PedidoId} não foi localizado no banco de dados.", evento.PedidoId);
+                        logger.LogInformation("🛑 Processamento interrompido por cancelamento do serviço na fila {QueueName}.", QueueName);
+                        await TentarNackAsync(channel, ea.DeliveryTag, requeue: true);
                     }
+                    catch (JsonException ex)
+                    {
+                        logger.LogError(ex, "❌ JSON inválido na fila {QueueName}. Descartando/DLQ sem requeue.", QueueName);
+                        await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                    }
+                    catch (DomainException ex)
+                    {
+                        logger.LogError(ex, "❌ Erro de domínio ao processar pagamento na fila {QueueName}. Sem requeue.", QueueName);
+                        await TentarNackAsync(channel, ea.DeliveryTag, requeue: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "❌ Erro transitório ao processar pagamento na fila {QueueName}. Reenfileirando.", QueueName);
+                        await TentarNackAsync(channel, ea.DeliveryTag, requeue: true);
+                    }
+                };
+
+                await channel.BasicConsumeAsync(
+                    queue: QueueName,
+                    autoAck: false,
+                    consumer: consumer,
+                    cancellationToken: stoppingToken);
+
+                logger.LogInformation(" [*] Aguardando mensagens na fila: {Queue}", QueueName);
+
+                while (!stoppingToken.IsCancellationRequested && connection.IsOpen && channel.IsOpen)
+                {
+                    await Task.Delay(1000, stoppingToken);
                 }
-
-                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "❌ Erro ao atualizar status do pedido após pagamento.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, cancellationToken: stoppingToken);
+                logger.LogWarning(ex, "⚠️ Falha ao conectar ou consumir a fila {QueueName} no RabbitMQ. Tentando novamente em 5s...", QueueName);
+
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
-        };
+            async Task TentarAckAsync(IChannel ch, ulong deliveryTag)
+            {
+                if (!ch.IsOpen) return;
 
-        await channel.BasicConsumeAsync(
-            queue: QueueName,
-            autoAck: false,
-            consumer: consumer,
-            cancellationToken: stoppingToken);
+                try
+                {
+                    await ch.BasicAckAsync(deliveryTag, multiple: false, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "⚠️ Falha ao enviar ACK para DeliveryTag {DeliveryTag} na fila {QueueName}.", deliveryTag, QueueName);
+                }
+            }
 
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            await Task.Delay(1000, stoppingToken);
+            async Task TentarNackAsync(IChannel ch, ulong deliveryTag, bool requeue)
+            {
+                if (!ch.IsOpen) return;
+
+                try
+                {
+                    await ch.BasicNackAsync(deliveryTag, multiple: false, requeue: requeue, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "⚠️ Falha ao enviar NACK (requeue={Requeue}) para DeliveryTag {DeliveryTag} na fila {QueueName}.", requeue, deliveryTag, QueueName);
+                }
+            }
         }
     }
 }
