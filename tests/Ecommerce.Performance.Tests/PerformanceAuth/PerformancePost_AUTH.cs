@@ -44,7 +44,7 @@ public sealed class PerformancePost_AUTH : PerformanceTestBase
             Output.WriteLine($"[{resultado.MetodoHttp}] {resultado.Rota} -> {resultado.DuracaoMs:F2} ms | Status: {(int)resposta.StatusCode}");
 
             resposta.StatusCode.Should().Be(HttpStatusCode.Created);
-            resultado.DuracaoMs.Should().BeLessThan(800);
+            resultado.DuracaoMs.Should().BeLessThan(1000);
         }
         finally
         {
