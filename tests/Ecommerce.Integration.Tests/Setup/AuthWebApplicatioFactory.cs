@@ -20,7 +20,10 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
 {
     private DbConnection? _dbConnection;
     private Respawner? _respawner;
-    public const string TestConnectionString = "Server=127.0.0.1;Port=3308;Database=ecommerce_auth_testes_db;Uid=test_user;Pwd=455368;";
+    public static readonly string TestConnectionString =
+        Environment.GetEnvironmentVariable("ConnectionStrings__AuthConnection")
+        ?? throw new InvalidOperationException(
+            "Configure ConnectionStrings__AuthConnection com a conexão do banco de testes.");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
