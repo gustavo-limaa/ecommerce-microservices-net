@@ -52,6 +52,20 @@ function Assert-ServicesAlive {
 function Start-TestDb {
     Test-RequiredEnv
 
+    $rootPassword = [Environment]::GetEnvironmentVariable("MYSQL_ROOT_PASS")
+    [Environment]::SetEnvironmentVariable(
+        "ConnectionStrings__AuthConnection",
+        "Server=127.0.0.1;Port=3308;Database=ecommerce_auth_testes_db;Uid=root;Pwd=$rootPassword;",
+        "Process")
+    [Environment]::SetEnvironmentVariable(
+        "ConnectionStrings__CatalogoConnection",
+        "Server=127.0.0.1;Port=3308;Database=ecommerce_catalogo_testes_db;Uid=root;Pwd=$rootPassword;",
+        "Process")
+    [Environment]::SetEnvironmentVariable(
+        "ConnectionStrings__PedidoConnection",
+        "Server=127.0.0.1;Port=3308;Database=ecommerce_pedido_testes_db;Uid=root;Pwd=$rootPassword;",
+        "Process")
+
     Write-Host "Subindo ambiente e gateway em http://127.0.0.1:5000 (MySQL de teste em 127.0.0.1:3308)..." -ForegroundColor Cyan
     docker compose @composeFiles up -d --wait --wait-timeout 180 gateway
 
