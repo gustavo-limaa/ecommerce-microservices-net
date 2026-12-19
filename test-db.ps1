@@ -26,6 +26,14 @@ function Test-RequiredEnv {
     if ($missing.Count -gt 0) {
         throw "Variáveis vazias: $($missing -join ', ')"
     }
+
+    $testPassword = [Environment]::GetEnvironmentVariable("MYSQL_ROOT_PASS_TEST")
+    if (-not [string]::IsNullOrWhiteSpace($testPassword)) {
+        $rootPassword = [Environment]::GetEnvironmentVariable("MYSQL_ROOT_PASS")
+        if ($testPassword -ne $rootPassword) {
+            throw "MYSQL_ROOT_PASS_TEST deve ser igual a MYSQL_ROOT_PASS."
+        }
+    }
 }
 function Show-ComposeDiagnostics {
     docker compose @composeFiles ps -a
