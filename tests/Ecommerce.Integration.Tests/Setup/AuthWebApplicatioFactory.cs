@@ -27,14 +27,12 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
     {
         builder.UseEnvironment("Testing");
 
-        // 🎯 1. Corrige a localização da pasta raiz da solução para o TestServer não se perder
         var projectDir = Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "..", "..", "Ecommerce.Auth.Api");
         if (Directory.Exists(projectDir))
         {
             builder.UseContentRoot(projectDir);
         }
 
-        // 🎯 2. Injeta as configurações do Host
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
         builder.UseSetting("JwtSettings:Secret", _jwtSecret);
         builder.UseSetting("JwtSettings:SecretKey", _jwtSecret);
@@ -42,7 +40,6 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
         builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
         builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
 
-        // 🎯 3. Injeta as configurações no IConfiguration
         builder.ConfigureAppConfiguration((context, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -56,7 +53,6 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
             });
         });
 
-        // 🎯 4. Reconfigura o DbContext para o MySQL de testes na porta 3308
         builder.ConfigureServices(services =>
         {
             var descriptors = services.Where(d => d.ServiceType == typeof(DbContextOptions<UsuarioDbContext>)).ToList();
@@ -75,7 +71,6 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
         using var scope = Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<UsuarioDbContext>();
 
-        // Roda as migrations na base de testes
         await context.Database.MigrateAsync();
 
         // Inicializa conexão e Respawner para limpar o banco entre cada teste
