@@ -33,7 +33,10 @@
 		<Using Include="Xunit" />
 	</ItemGroup>
 		<ItemGroup>
-		<None Update="appsettings.Testing.json">
+			<None Update="appsettings.Testing.json">
+				<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			</None>
+			<None Update="appsettings.Testing.example.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
 	</ItemGroup>
