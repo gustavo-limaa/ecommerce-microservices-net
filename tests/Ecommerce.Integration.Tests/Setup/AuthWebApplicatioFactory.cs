@@ -11,7 +11,6 @@ using Respawn;
 using RespawnTable = Respawn.Graph.Table;
 using Xunit;
 
-// 🎯 Garanta o Using com Alias para isolar estritamente o Program da Auth API
 using AuthProgram = Ecommerce.Auth.Api.Program;
 
 namespace Ecommerce.Integration.Tests.Setup;
