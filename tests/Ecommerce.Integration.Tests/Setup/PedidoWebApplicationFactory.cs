@@ -35,7 +35,6 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
 
         builder.ConfigureServices(services =>
         {
-            // Autenticação de teste
             services.AddAuthentication(options =>
             {
                 options.DefaultAuthenticateScheme = "TestScheme";
@@ -43,12 +42,10 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
             })
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("TestScheme", _ => { });
 
-            // Garante registro do controller de pedidos
             services.AddControllers()
                 .AddApplicationPart(typeof(Ecommerce.Pedido.Api.Controllers.PedidosController).Assembly)
                 .AddControllersAsServices();
 
-            // Substitui o DbContext pelo banco de testes
             var dbContextDescriptor = services.SingleOrDefault(
                 d => d.ServiceType == typeof(DbContextOptions<AppDbContext>));
 
@@ -60,7 +57,6 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
             services.AddDbContext<AppDbContext>(options =>
                 options.UseMySql(TestConnectionString, new MySqlServerVersion(new Version(8, 0, 30))));
 
-            // Substitui o IEventProcessor real pelo mock nos testes do Pedido
             var produtoCriadoConsumerDescriptor = services.SingleOrDefault(
             d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) &&
          d.ImplementationType == typeof(ProdutoCriadoConsumer));
@@ -89,7 +85,6 @@ public class PedidoWebApplicationFactory : WebApplicationFactory<IPedidoAssembly
             var eventProcessorMock = new Mock<IEventProcessor>();
             services.AddSingleton(eventProcessorMock.Object);
             services.AddSingleton(eventProcessorMock);
-            ;
             services.AddScoped<IProdutoSincronizadoRepository, ProdutoSincronizadoRepository>();
         });
     }
