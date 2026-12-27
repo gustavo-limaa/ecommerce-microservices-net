@@ -20,7 +20,8 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
 {
     private DbConnection? _dbConnection;
     private Respawner? _respawner;
-    public const string TestConnectionString = "Server=127.0.0.1;Port=3308;Database=ecommerce_auth_testes_db;Uid=test_user;Pwd=455368;";
+    public string TestConnectionString { get; } = TestConfigHelper.GetConnectionString("AUTHConnection");
+    private readonly string _jwtSecret = TestConfigHelper.GetJwtSetting("Secret");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -35,8 +36,8 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
 
         // 🎯 2. Injeta as configurações do Host
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
-        builder.UseSetting("JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
-        builder.UseSetting("JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:Secret", _jwtSecret);
+        builder.UseSetting("JwtSettings:SecretKey", _jwtSecret);
         builder.UseSetting("JwtSettings:Issuer", "Ecommerce.Auth.Api");
         builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
         builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
@@ -47,8 +48,8 @@ public class AuthWebApplicationFactory : WebApplicationFactory<AuthProgram>, IAs
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 { "ConnectionStrings:DefaultConnection", TestConnectionString },
-                { "JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!" },
-                { "JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!" },
+                { "JwtSettings:Secret", _jwtSecret },
+                { "JwtSettings:SecretKey", _jwtSecret },
                 { "JwtSettings:Issuer", "Ecommerce.Auth.Api" },
                 { "JwtSettings:Audience", "Ecommerce.apis" },
                 { "JwtSettings:ExpiracaoHoras", "2" }
