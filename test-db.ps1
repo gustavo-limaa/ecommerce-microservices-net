@@ -17,14 +17,15 @@ function Test-RequiredEnv {
         $value = [Environment]::GetEnvironmentVariable($name)
         if ([string]::IsNullOrWhiteSpace($value)) {
             $missing += $name
-            Write-Host "ERRO: $name vazia!" -ForegroundColor Red
+            Write-Host "ERRO: $name nao foi definida ou esta vazia." -ForegroundColor Red
         }
         else {
             Write-Host "OK: $name (tamanho: $($value.Length))" -ForegroundColor Green
         }
     }
     if ($missing.Count -gt 0) {
-        throw "Variáveis vazias: $($missing -join ', ')"
+        $missingNames = $missing -join ", "
+        throw "Variaveis vazias ou nao fornecidas: $missingNames. Para o GitHub Actions, configure-as em Settings > Secrets and variables > Actions como Repository secrets e confirme o mapeamento no workflow."
     }
 
     $testPassword = [Environment]::GetEnvironmentVariable("MYSQL_ROOT_PASS_TEST")
