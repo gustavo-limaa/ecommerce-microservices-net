@@ -20,7 +20,8 @@ namespace Ecommerce.Integration.Tests.Setup;
 
 public class CatalogoWebApplicationFactory : WebApplicationFactory<ICatalogoAssemblyMarker>, IAsyncLifetime
 {
-    private const string TestConnectionString = "Server=127.0.0.1;Port=3308;Database=ecommerce_catalogo_testes_db;Uid=test_user;Pwd=***REMOVED***;";
+    private readonly string TestConnectionString = TestConfigHelper.GetConnectionString("CatalogoConnection");
+    private readonly string _jwtSecret = TestConfigHelper.GetJwtSetting("Secret");
     private DbConnection? _dbConnection;
     private Respawner? _respawner;
 
@@ -29,8 +30,8 @@ public class CatalogoWebApplicationFactory : WebApplicationFactory<ICatalogoAsse
         builder.UseEnvironment("Testing");
 
         builder.UseSetting("ConnectionStrings:DefaultConnection", TestConnectionString);
-        builder.UseSetting("JwtSettings:Secret", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
-        builder.UseSetting("JwtSettings:SecretKey", "S3cr3t_K3y_S3cur3_T3st_Envir0nm3nt_2026!");
+        builder.UseSetting("JwtSettings:Secret", _jwtSecret);
+        builder.UseSetting("JwtSettings:SecretKey", _jwtSecret);
         builder.UseSetting("JwtSettings:Issuer", "Ecommerce.Auth.Api");
         builder.UseSetting("JwtSettings:Audience", "Ecommerce.apis");
         builder.UseSetting("JwtSettings:ExpiracaoHoras", "2");
